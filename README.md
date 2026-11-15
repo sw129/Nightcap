@@ -37,7 +37,18 @@ dotnet publish Nightcap.csproj -c Release -r win-x64 --self-contained false -p:P
 
 Результат: `publish\Nightcap.exe`. Для запуска нужен установленный .NET 10 Desktop Runtime. С `--self-contained true` runtime не нужен, но exe получается примерно в 150 МБ.
 
-В VS Code: `Ctrl+Shift+B` запускает сборку (перед ней закрывается работающий Nightcap, чтобы exe не был заблокирован). Остальные задачи (`publish`, `run`, `run (dry-run)`, `make icon`) доступны через *Tasks: Run Task*, а отладка через F5. В Visual Studio открывается `Nightcap.slnx`.
+### Инсталлер
+
+Нужен [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build-installer.ps1                 # нужен .NET 10 Desktop Runtime
+powershell -ExecutionPolicy Bypass -File tools/build-installer.ps1 -SelfContained  # runtime внутри
+```
+
+Результат: `dist\Nightcap-<версия>-setup.exe`, где версия берётся из `Nightcap.csproj`. Инсталлер ставит программу только для текущего пользователя (`%LocalAppData%\Programs\Nightcap`) и не требует прав администратора. Он умеет создать ярлык на рабочем столе и включить автозапуск, а если .NET 10 Desktop Runtime не найден, предлагает открыть страницу загрузки. Деинсталлятор убирает запись автозапуска, а настройки в `%AppData%` оставляет.
+
+В VS Code: `Ctrl+Shift+B` запускает сборку (перед ней закрывается работающий Nightcap, чтобы exe не был заблокирован). Остальные задачи (`publish`, `installer`, `run`, `run (dry-run)`, `make icon`) доступны через *Tasks: Run Task*, а отладка через F5. В Visual Studio открывается `Nightcap.slnx`.
 
 Иконка `app.ico` создаётся скриптом `tools/make-icon.ps1`.
 

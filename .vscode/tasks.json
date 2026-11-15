@@ -33,6 +33,16 @@
       "problemMatcher": "$msCompile"
     },
     {
+      "label": "installer",
+      "detail": "Publish + Inno Setup -> dist/Nightcap-<version>-setup.exe",
+      "type": "process",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/build-installer.ps1"],
+      "group": "build",
+      "presentation": { "clear": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "run",
       "detail": "Build and start Nightcap (the task ends right after launch)",
       "type": "process",
