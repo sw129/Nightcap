@@ -70,6 +70,17 @@ dotnet build Nightcap.slnx -c Release
 dotnet run --project Tests/Nightcap.Tests.csproj -c Release --no-build
 ```
 
+### Подготовка релиза
+
+Отправьте в GitHub коммит с [workflow релиза](.github/workflows/release.yml) и нужной версией в `Nightcap.csproj`. На этом коммите создайте тег вида `vX.Y.Z`. Например, для версии `1.1.0` выполните
+
+```powershell
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+В [Actions](https://github.com/sw129/Nightcap/actions/workflows/release.yml) запустится **Draft Windows release**. Если версия совпадает с тегом, сборка и проверки прошли, в [Releases](https://github.com/sw129/Nightcap/releases) появится черновик с двумя установщиками и `SHA256SUMS.txt`. Проверьте описание и файлы, затем нажмите **Publish release**. Для создания черновика workflow использует встроенный токен GitHub с правом `contents: write`.
+
 ## Лицензия
 
 [MIT](LICENSE)

@@ -70,6 +70,17 @@ dotnet build Nightcap.slnx -c Release
 dotnet run --project Tests/Nightcap.Tests.csproj -c Release --no-build
 ```
 
+### Preparing a release
+
+Push the commit containing the [release workflow](.github/workflows/release.yml) and the desired version in `Nightcap.csproj`. Tag that commit using `vX.Y.Z`. For version `1.1.0`, run
+
+```powershell
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+Follow **Draft Windows release** in [Actions](https://github.com/sw129/Nightcap/actions/workflows/release.yml). Once the tag matches the project version and the build and checks pass, open the draft in [Releases](https://github.com/sw129/Nightcap/releases). Review the notes, both installers and `SHA256SUMS.txt`, then click **Publish release**. The draft job uses the built-in GitHub token with `contents: write` permission.
+
 ## License
 
 [MIT](LICENSE)
