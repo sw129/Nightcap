@@ -38,13 +38,23 @@ public sealed class Settings
         return new();
     }
 
+    [JsonIgnore]
+    internal bool IsTemporary { get; set; }
+
     public void Save()
     {
+        if (IsTemporary) return;
+        string temp = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Options));
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            File.Move(temp, FilePath, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temp); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+        }
     }
 }

@@ -25,15 +25,4 @@ static class Autostart
         if (enabled) key.SetValue(ValueName, Command);
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
-
-    /// <summary>If the exe was moved, point the entry at the current location.</summary>
-    public static void Refresh()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            if (key?.GetValue(ValueName) is string cmd && cmd != Command) Set(true);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
-    }
 }

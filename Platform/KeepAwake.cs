@@ -15,15 +15,19 @@ static class KeepAwake
     /// <summary>Must be called on the UI thread: the request lives as long as the calling thread.</summary>
     public static void Set(bool enabled, bool display)
     {
-        Enabled = enabled;
-        Display = display;
         uint flags = ES_CONTINUOUS;
         if (enabled)
         {
             flags |= ES_SYSTEM_REQUIRED;
             if (display) flags |= ES_DISPLAY_REQUIRED;
         }
-        Native.SetThreadExecutionState(flags);
+        if (Native.SetThreadExecutionState(flags) == 0)
+        {
+            MessageBox.Show(L.T("Error.Awake"), "Nightcap", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Enabled = enabled;
+        Display = display;
         Changed?.Invoke();
     }
 }

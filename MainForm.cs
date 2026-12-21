@@ -1,59 +1,18 @@
 namespace Nightcap;
 
 /// <summary>Main window with two tabs: Timer and Settings. Closing it hides it to the tray.</summary>
-sealed class MainForm : Form
+sealed partial class MainForm : Form
 {
     const int ContentWidth = 520;               // logical px (96 dpi)
     const int InnerWidth = ContentWidth - 32;   // minus card padding
 
-    static readonly (PowerAction Action, string Glyph)[] TileDefs =
-    [
-        (PowerAction.Shutdown, ""),
-        (PowerAction.Restart, ""),
-        (PowerAction.Sleep, ""),
-        (PowerAction.Hibernate, ""),
-        (PowerAction.LogOff, ""),
-    ];
-    static readonly int[] Chips = [15, 30, 60, 120];
-
     readonly Scheduler scheduler;
     readonly Settings settings;
-    readonly Action<PowerAction, DateTime, bool> schedule;
+    readonly Action<PowerAction, ScheduleTime, bool> schedule;
     readonly ToolTip tips = new();
 
     readonly Segmented tabs = new() { Pivot = true };
     readonly FlowLayoutPanel timerPage = Stack(), settingsPage = Stack();
-
-    // --- timer page
-    readonly SectionLabel secAction = new(), secWhen = new();
-    readonly ActionTile[] tiles;
-    readonly Segmented mode = new() { Margin = new Padding(0, 0, 0, 12) };
-    readonly FlowLayoutPanel inPanel = Row(), atPanel = Row();
-    readonly NumberBox numMinutes = new() { Minimum = 1, Maximum = 24 * 60, Step = 5, Width = 110 };
-    readonly Label lblMinutes = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(6, 0, 16, 0) };
-    readonly FluentButton[] chipButtons;
-    readonly NumberBox numHour = new() { Minimum = 0, Maximum = 23, Wrap = true, Format = "00", Width = 76 };
-    readonly NumberBox numMinute = new() { Minimum = 0, Maximum = 59, Wrap = true, Format = "00", Width = 76 };
-    readonly Caption lblAtHint = new() { Anchor = AnchorStyles.Left, Margin = new Padding(14, 0, 0, 0) };
-    readonly Label lblForce = Title();
-    readonly Caption lblForceHint = Hint();
-    readonly ToggleSwitch tglForce = new() { Anchor = AnchorStyles.Right };
-    readonly Label lblCountdown = new() { AutoSize = true, Margin = Padding.Empty, Font = Gfx.Semibold(24f) };
-    readonly Caption lblTarget = new() { Margin = new Padding(2, 0, 0, 0) };
-    readonly FluentButton btnStart = new() { Accent = true, Glyph = "", MinWidth = 120 };
-    readonly FluentButton btnPostpone = new(), btnCancel = new();
-
-    // --- settings page
-    readonly SectionLabel secPower = new(), secAppearance = new();
-    readonly Label lblAwake = Title(), lblDisplay = Title(), lblAutostart = Title(), lblTheme = Title(), lblAccent = Title(), lblLanguage = Title();
-    readonly Caption lblAwakeHint = Hint(), lblDisplayHint = Hint(), lblAutostartHint = Hint(), lblThemeHint = Hint(), lblAccentHint = Hint();
-    readonly ToggleSwitch tglAwake = new(), tglDisplay = new(), tglAutostart = new();
-    readonly Segmented themeSeg = new(), langSeg = new();
-    readonly Swatch systemSwatch = new(), customSwatch = new() { Glyph = "" };
-    readonly List<Swatch> presetSwatches = [];
-    readonly Caption lblVersion = new() { Margin = new Padding(2, 10, 0, 0) };
-
-    bool syncing;
 
     static FlowLayoutPanel Stack() => new()
     {
@@ -98,7 +57,7 @@ sealed class MainForm : Form
         return grid;
     }
 
-    public MainForm(Scheduler scheduler, Settings settings, Action<PowerAction, DateTime, bool> schedule)
+    public MainForm(Scheduler scheduler, Settings settings, Action<PowerAction, ScheduleTime, bool> schedule)
     {
         this.scheduler = scheduler;
         this.settings = settings;
@@ -108,7 +67,13 @@ sealed class MainForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96F, 96F);
         Font = Gfx.Ui(10f);
-        Text = "Nightcap";
+        hintTimer.Tick += (_, _) => UpdateAtHint();
+        Activated += (_, _) => UpdateAtHint();
+        VisibleChanged += (_, _) =>
+        {
+            hintTimer.Enabled = Visible;
+            if (Visible) UpdateAtHint();
+        };
         Icon = Icons.App;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -135,72 +100,6 @@ sealed class MainForm : Form
         L.Changed += ApplyLanguage;
         Theme.Changed += OnThemeChanged;
         KeepAwake.Changed += SyncSystemToggles;
-    }
-
-    // ---------- building ----------
-
-    void BuildTimerPage()
-    {
-        var tileRow = Row();
-        tileRow.Controls.AddRange(tiles);
-
-        inPanel.Controls.Add(numMinutes);
-        inPanel.Controls.Add(lblMinutes);
-        inPanel.Controls.AddRange(chipButtons);
-
-        atPanel.Controls.Add(numHour);
-        atPanel.Controls.Add(new Label { Text = ":", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 0, 4, 0) });
-        atPanel.Controls.Add(numMinute);
-        atPanel.Controls.Add(lblAtHint);
-
-        var forceGrid = SettingGrid(null, lblForce, lblForceHint, tglForce);
-        forceGrid.Margin = new Padding(0, 14, 0, 0);
-
-        var when = Stack();
-        when.Controls.AddRange([mode, inPanel, atPanel, forceGrid]);
-
-        var buttons = Row();
-        buttons.Margin = new Padding(0, 14, 0, 2);
-        buttons.Controls.AddRange([btnStart, btnPostpone, btnCancel]);
-        var status = Stack();
-        status.Controls.AddRange([lblCountdown, lblTarget, buttons]);
-
-        var statusCard = NewCard(status);
-        statusCard.Margin = new Padding(0, 14, 0, 0);
-        timerPage.Controls.AddRange([secAction, NewCard(tileRow), secWhen, NewCard(when), statusCard]);
-    }
-
-    void BuildSettingsPage()
-    {
-        // Accent: header row + swatches underneath.
-        var swatches = Row();
-        swatches.Controls.Add(systemSwatch);
-        foreach (var c in Theme.Presets)
-        {
-            var sw = new Swatch { Color = c };
-            tips.SetToolTip(sw, Theme.ToHex(c));
-            presetSwatches.Add(sw);
-            swatches.Controls.Add(sw);
-        }
-        swatches.Controls.Add(customSwatch);
-        var accentGrid = SettingGrid("", lblAccent, lblAccentHint, new Label { AutoSize = true, Text = "" });
-        accentGrid.RowCount = 2;
-        swatches.Margin = new Padding(0, 10, 0, 0);
-        accentGrid.Controls.Add(swatches, 1, 1);
-        accentGrid.SetColumnSpan(swatches, 2);
-
-        settingsPage.Controls.AddRange([
-            secPower,
-            NewCard(SettingGrid("", lblAwake, lblAwakeHint, tglAwake)),
-            NewCard(SettingGrid("", lblDisplay, lblDisplayHint, tglDisplay)),
-            NewCard(SettingGrid("", lblAutostart, lblAutostartHint, tglAutostart)),
-            secAppearance,
-            NewCard(SettingGrid("", lblTheme, lblThemeHint, themeSeg)),
-            NewCard(accentGrid),
-            NewCard(SettingGrid("", lblLanguage, null, langSeg)),
-            lblVersion,
-        ]);
-        lblVersion.Text = L.F("Set.Version", Application.ProductVersion.Split('+')[0]);
     }
 
     void LoadValues()
@@ -230,8 +129,8 @@ sealed class MainForm : Form
         btnPostpone.Click += (_, _) => scheduler.Postpone(TrayContext.PostponeStep);
         btnCancel.Click += (_, _) => scheduler.Cancel();
 
-        tglAwake.CheckedChanged += (_, _) => { if (!syncing) KeepAwake.Set(tglAwake.Checked, tglDisplay.Checked); };
-        tglDisplay.CheckedChanged += (_, _) => { if (!syncing) KeepAwake.Set(tglAwake.Checked, tglDisplay.Checked); };
+        tglAwake.CheckedChanged += (_, _) => { if (!syncing) ChangeKeepAwake(); };
+        tglDisplay.CheckedChanged += (_, _) => { if (!syncing) ChangeKeepAwake(); };
         tglAutostart.CheckedChanged += (_, _) => { if (!syncing) SetAutostart(tglAutostart.Checked); };
         themeSeg.SelectedIndexChanged += (_, _) => { if (!syncing) Theme.Set((ThemeMode)themeSeg.SelectedIndex, Theme.CustomAccent); };
         langSeg.SelectedIndexChanged += (_, _) => { if (!syncing) L.Set((Lang)langSeg.SelectedIndex); };
@@ -250,118 +149,10 @@ sealed class MainForm : Form
         settingsPage.Visible = index == 1;
     }
 
-    PowerAction SelectedAction => (PowerAction)(tiles.FirstOrDefault(t => t.Checked)?.Tag ?? PowerAction.Shutdown);
-
-    void UpdateModeVisibility()
-    {
-        inPanel.Visible = mode.SelectedIndex == 0;
-        atPanel.Visible = mode.SelectedIndex == 1;
-    }
-
-    void UpdateForceEnabled() => tglForce.Enabled = PowerActions.SupportsForce(SelectedAction);
-
-    DateTime AtTarget()
-    {
-        var target = DateTime.Today + new TimeSpan(numHour.Value, numMinute.Value, 0);
-        return target <= DateTime.Now ? target.AddDays(1) : target; // already passed today → tomorrow
-    }
-
-    void UpdateAtHint() => lblAtHint.Text = L.F("Form.AtHint", Fmt.When(AtTarget()));
-
-    void Start()
-    {
-        var action = SelectedAction;
-        bool useAt = mode.SelectedIndex == 1;
-        var target = useAt ? AtTarget() : DateTime.Now.AddMinutes(numMinutes.Value);
-        bool force = tglForce.Enabled && tglForce.Checked;
-
-        settings.Action = action;
-        settings.Minutes = numMinutes.Value;
-        settings.UseAt = useAt;
-        settings.AtTime = $"{numHour.Value:00}:{numMinute.Value:00}";
-        settings.Force = tglForce.Checked;
-        settings.Save();
-
-        schedule(action, target, force);
-    }
-
-    void UpdateState()
-    {
-        if (scheduler.Target is { } t)
-        {
-            lblCountdown.Text = Fmt.Remaining(scheduler.Remaining);
-            lblTarget.Text = $"{L.ActionName(scheduler.PendingAction)}: {Fmt.When(t)}";
-        }
-        else
-        {
-            lblCountdown.Text = L.T("Form.Idle");
-            lblTarget.Text = L.T("Form.IdleHint");
-        }
-        btnStart.Text = L.T(scheduler.IsActive ? "Form.Reschedule" : "Form.Start");
-        btnPostpone.Enabled = btnCancel.Enabled = scheduler.IsActive;
-        UpdateAtHint();
-    }
-
-    void SetAutostart(bool on)
-    {
-        try
-        {
-            Autostart.Set(on);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        {
-            MessageBox.Show(this, L.F("Error.Autostart", ex.Message), "Nightcap", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        SyncSystemToggles();
-    }
-
-    void SyncSystemToggles()
-    {
-        syncing = true;
-        tglAwake.Checked = KeepAwake.Enabled;
-        tglDisplay.Checked = KeepAwake.Display;
-        tglDisplay.Enabled = KeepAwake.Enabled;
-        tglAutostart.Checked = Autostart.IsEnabled;
-        syncing = false;
-    }
-
-    void PickCustomAccent()
-    {
-        using var dlg = new ColorDialog { FullOpen = true, Color = Theme.CustomAccent ?? Theme.SystemAccentBase() };
-        if (dlg.ShowDialog(this) == DialogResult.OK) Theme.Set(Theme.Mode, Color.FromArgb(dlg.Color.R, dlg.Color.G, dlg.Color.B));
-    }
-
-    void SyncAppearance()
-    {
-        syncing = true;
-        themeSeg.SelectedIndex = (int)Theme.Mode;
-        langSeg.SelectedIndex = (int)L.Current;
-        syncing = false;
-
-        systemSwatch.Color = Theme.SystemAccentBase();
-        var cur = Theme.CustomAccent;
-        systemSwatch.Selected = cur is null;
-        bool matched = false;
-        foreach (var sw in presetSwatches)
-        {
-            sw.Selected = cur is { } c && c.ToArgb() == sw.Color.ToArgb();
-            matched |= sw.Selected;
-        }
-        bool custom = cur is not null && !matched;
-        customSwatch.Selected = custom;
-        customSwatch.Color = custom ? cur!.Value : Color.Empty;
-        lblAccentHint.Text = cur is { } a ? Theme.ToHex(a) : L.T("Accent.System");
-    }
-
-    void OnThemeChanged()
-    {
-        SyncAppearance();
-        Theme.Apply(this);
-    }
-
     void ApplyLanguage()
     {
         SuspendLayout();
+        Text = L.AppName(settings.IsTemporary);
         tabs.Items = [L.T("Tab.Timer"), L.T("Tab.Settings")];
         secAction.Text = L.T("Section.Action");
         secWhen.Text = L.T("Section.When");
@@ -392,6 +183,7 @@ sealed class MainForm : Form
         tips.SetToolTip(customSwatch, L.T("Accent.Custom"));
 
         SyncAppearance();
+        UpdateAtHint();
         UpdateState();
         ResumeLayout(true);
         Relayout();
@@ -449,6 +241,7 @@ sealed class MainForm : Form
             L.Changed -= ApplyLanguage;
             Theme.Changed -= OnThemeChanged;
             KeepAwake.Changed -= SyncSystemToggles;
+            hintTimer.Dispose();
             tips.Dispose();
         }
         base.Dispose(disposing);

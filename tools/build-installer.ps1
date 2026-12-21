@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes Nightcap and builds the installer: dist\Nightcap-<version>-setup.exe
+  Publishes Nightcap and builds the installer: dist\Nightcap-<version>-win-x64[-framework-dependent]-setup.exe
 .PARAMETER SelfContained
   Bundle the .NET runtime into the exe (no runtime needed on the target PC, ~150 MB larger).
 .NOTES
@@ -11,7 +11,8 @@ param([switch]$SelfContained)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'Nightcap.csproj'
-$publishDir = Join-Path $root 'publish'
+$variant = if ($SelfContained) { 'standalone' } else { 'framework-dependent' }
+$publishDir = Join-Path $root "obj\installer\$variant"
 $distDir = Join-Path $root 'dist'
 
 function Find-Iscc {
@@ -39,13 +40,10 @@ if (-not $iscc) {
 $version = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if (-not $version) { throw 'Version not found in Nightcap.csproj' }
 
-Get-Process Nightcap -ErrorAction SilentlyContinue | Stop-Process -Force
-if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
-
 $sc = if ($SelfContained) { 'true' } else { 'false' }
 Write-Host "Publishing Nightcap $version (self-contained: $sc)..." -ForegroundColor Cyan
 dotnet publish $project -c Release -r win-x64 --self-contained $sc `
-    -p:PublishSingleFile=true -p:DebugType=none -o $publishDir
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o $publishDir
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host 'Building installer...' -ForegroundColor Cyan
@@ -53,5 +51,7 @@ Write-Host 'Building installer...' -ForegroundColor Cyan
     "/DSelfContained=$(if ($SelfContained) { '1' } else { '0' })" (Join-Path $root 'installer\Nightcap.iss')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$out = Join-Path $distDir "Nightcap-$version-setup.exe"
+$suffix = if ($SelfContained) { '' } else { '-framework-dependent' }
+$out = Join-Path $distDir "Nightcap-$version-win-x64$suffix-setup.exe"
+if (-not (Test-Path -LiteralPath $out -PathType Leaf)) { throw "Missing installer: $out" }
 Write-Host "Done: $out" -ForegroundColor Green

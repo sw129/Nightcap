@@ -6,14 +6,16 @@ sealed class WarningForm : Form
     const int WS_EX_TOPMOST = 0x00000008;
 
     readonly Scheduler scheduler;
+    readonly bool dryRun;
     readonly GlyphLabel icon = new("", 20f) { Margin = new Padding(0, 4, 14, 0) };
     readonly Label lblTitle = new() { AutoSize = true, Margin = Padding.Empty, Font = Gfx.Semibold(14f) };
     readonly Caption lblHint = new() { Margin = new Padding(1, 4, 0, 0), MaximumSize = new Size(320, 0) };
     readonly FluentButton btnPostpone = new() { Accent = true }, btnCancel = new(), btnDismiss = new() { Margin = Padding.Empty };
 
-    public WarningForm(Scheduler scheduler)
+    public WarningForm(Scheduler scheduler, bool dryRun)
     {
         this.scheduler = scheduler;
+        this.dryRun = dryRun;
 
         SuspendLayout();
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -83,7 +85,7 @@ sealed class WarningForm : Form
 
     void ApplyLanguage()
     {
-        lblHint.Text = L.T("Warn.Hint");
+        Text = L.AppName(dryRun);
         btnPostpone.Text = L.T("Form.Postpone");
         btnCancel.Text = L.T("Form.Cancel");
         btnDismiss.Text = L.T("Warn.Dismiss");
@@ -96,8 +98,11 @@ sealed class WarningForm : Form
         icon.ForeColor = Theme.Accent;
     }
 
-    void UpdateText() =>
+    void UpdateText()
+    {
+        lblHint.Text = L.T(scheduler.Force ? "Warn.Force" : "Warn.Hint");
         lblTitle.Text = L.F("Tip.Active", L.ActionName(scheduler.PendingAction), Fmt.Remaining(scheduler.Remaining));
+    }
 
     void OnStateChanged()
     {

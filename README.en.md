@@ -4,27 +4,40 @@
 
 A Windows tray utility that shuts down your PC on a schedule.
 
-## Features
+## Installation
 
-- Actions: shut down, restart, sleep, hibernate, sign out.
-- Timer "in N minutes" or an exact time "at 23:30". If that time has already passed today, the action moves to tomorrow.
-- Warnings 5 minutes and 1 minute before: a topmost window that doesn't steal focus, with "+15 min", "Cancel" and "Hide" buttons.
-- Tray menu: quick timers (15 min / 30 min / 1 h / 2 h), +15 min, cancel. While an action is scheduled, the icon shows an orange dot and the tooltip shows a countdown.
-- **Keep awake**: while Nightcap is running, the computer won't go to sleep, and optionally the display stays on too. Toggle it in settings or from the tray menu.
-- **Start with Windows** (minimized to tray) via `HKCU\…\Run`, no admin rights needed.
-- Windows 11-style UI: cards, action tiles, toggle switches, light and dark theme (or follow the system), accent color choice (Windows accent, palette or custom).
-- Russian and English UI; the language switches on the fly.
-- Single instance: launching it again opens the window of the already running copy.
-- If the PC was asleep and woke up more than 2 minutes after the scheduled time, the action is skipped and you get a notification.
+For Windows 10 and 11 x64. Choose an installer from [GitHub Releases](https://github.com/sw129/Nightcap/releases).
 
-The timer lives inside Nightcap: if you close the program, the scheduled action is cancelled.
+- **`Nightcap-<version>-win-x64-setup.exe`** includes .NET and is recommended for a first install.
+- `Nightcap-<version>-win-x64-framework-dependent-setup.exe` requires .NET 10 Desktop Runtime x64. The installer offers to open the download page if the runtime is missing.
 
-## Arguments
+Run the installer and choose whether to add a shortcut and start with Windows. Installation in `%LocalAppData%\Programs\Nightcap` is per user and requires no admin rights. Uninstalling removes the startup entry and keeps `%AppData%\Nightcap\settings.json`.
 
-| Flag        | Purpose                                                    |
-|-------------|------------------------------------------------------------|
-| `--tray`    | start minimized to tray (for autostart)                    |
-| `--dry-run` | show what would be done instead of doing it (for testing)  |
+## Using Nightcap
+
+Choose shut down, restart, sleep, hibernate or sign out. Set a delay or a local time and press **Start**. Rescheduling replaces the pending action.
+
+> **Force-closing apps may cause loss of unsaved work.** Quick timers in the tray always run with force-close off.
+
+| Light theme | Dark theme |
+|---|---|
+| ![Light theme](docs/en/light.png) | ![Dark theme](docs/en/dark.png) |
+
+| Warning | Tray menu |
+|---|---|
+| ![Warning](docs/en/warning.png) | ![Tray menu](docs/en/tray.png) |
+
+- **After a delay** counts elapsed time including sleep. Changing the clock leaves the delay intact. **At a time** follows local time and selects tomorrow if the chosen time has already arrived.
+- Warnings appear at 5 minutes and 1 minute. With 5 minutes or less left, the first warning appears immediately. Postpone by 15 minutes, cancel or dismiss the warning.
+- If the timer is up to 2 minutes late, the action runs immediately, including after waking from sleep. Longer delays skip the action.
+- **Closing the window** hides it and keeps the timer running. **Exit** in the tray cancels the timer and quits Nightcap. An orange dot indicates an active timer. Quick timers offer 15, 30, 60 or 120 minutes.
+- Settings include idle sleep and display prevention, startup, language, theme and accent color. If you move the executable, turn startup off and on again to update its path.
+
+## Testing without shutting down
+
+Exit the regular instance from the tray. Run `Nightcap.exe --dry-run` and check for **Dry run** in the title bar and tray menu. A message replaces the power action. Changes to settings are temporary. Startup and sleep prevention are disabled.
+
+Launching again opens the running window only if the modes match. A mismatch displays a warning. Use `--tray` to start minimized to the tray.
 
 ## Building
 
@@ -35,7 +48,7 @@ dotnet build Nightcap.csproj
 dotnet publish Nightcap.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
 ```
 
-Output: `publish\Nightcap.exe`. Running it requires the .NET 10 Desktop Runtime. With `--self-contained true` no runtime is needed, but the exe is about 150 MB.
+Output: `publish\Nightcap.exe`. Running it requires the .NET 10 Desktop Runtime. For a standalone executable, replace `--self-contained false` with `--self-contained true -p:IncludeNativeLibrariesForSelfExtract=true`.
 
 ### Installer
 
@@ -46,10 +59,17 @@ powershell -ExecutionPolicy Bypass -File tools/build-installer.ps1              
 powershell -ExecutionPolicy Bypass -File tools/build-installer.ps1 -SelfContained  # runtime bundled
 ```
 
-Output: `dist\Nightcap-<version>-setup.exe`, with the version taken from `Nightcap.csproj`. The installer installs for the current user only (`%LocalAppData%\Programs\Nightcap`) and needs no admin rights. It can add a desktop shortcut and enable autostart, and if the .NET 10 Desktop Runtime is missing it offers to open the download page. The uninstaller removes the autostart entry and keeps the settings in `%AppData%`.
+Both installers go to `dist`. The version comes from `Nightcap.csproj`. Open `Nightcap.slnx` in Visual Studio or use Ctrl+Shift+B and *Tasks: Run Task* in VS Code. If a file is locked, exit that copy from the tray. Generate the icon with `tools/make-icon.ps1`.
 
-In VS Code: `Ctrl+Shift+B` runs the build (a running Nightcap is closed first so the exe isn't locked). Other tasks (`publish`, `installer`, `run`, `run (dry-run)`, `make icon`) are available via *Tasks: Run Task*, and debugging via F5. In Visual Studio, open `Nightcap.slnx`.
+### Checks
 
-The `app.ico` icon is generated by the `tools/make-icon.ps1` script.
+Run from the repository root. Checks use a controlled clock and never perform power actions. Append `-- --screenshots` to the last command to refresh the UI images.
 
-Settings are stored in `%AppData%\Nightcap\settings.json`.
+```powershell
+dotnet build Nightcap.slnx -c Release
+dotnet run --project Tests/Nightcap.Tests.csproj -c Release --no-build
+```
+
+## License
+
+[MIT](LICENSE)

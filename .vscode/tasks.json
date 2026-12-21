@@ -1,7 +1,6 @@
 {
   // Each task is a single self-contained command (no dependsOn chains, no long-running background tasks),
   // so VS Code never asks which already-running task instance to reuse.
-  // Every build first closes a running Nightcap, otherwise the exe is locked.
   "version": "2.0.0",
   "tasks": [
     {
@@ -12,7 +11,7 @@
       "args": [
         "-NoProfile",
         "-Command",
-        "Get-Process Nightcap -ErrorAction SilentlyContinue | Stop-Process -Force; dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; exit $LASTEXITCODE"
+        "dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; exit $LASTEXITCODE"
       ],
       "group": { "kind": "build", "isDefault": true },
       "presentation": { "reveal": "silent", "clear": true },
@@ -26,7 +25,7 @@
       "args": [
         "-NoProfile",
         "-Command",
-        "Get-Process Nightcap -ErrorAction SilentlyContinue | Stop-Process -Force; dotnet publish '${workspaceFolder}/Nightcap.csproj' -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o '${workspaceFolder}/publish' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; exit $LASTEXITCODE"
+        "dotnet publish '${workspaceFolder}/Nightcap.csproj' -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o '${workspaceFolder}/publish' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; exit $LASTEXITCODE"
       ],
       "group": "build",
       "presentation": { "clear": true },
@@ -34,7 +33,7 @@
     },
     {
       "label": "installer",
-      "detail": "Publish + Inno Setup -> dist/Nightcap-<version>-setup.exe",
+      "detail": "Publish + Inno Setup -> dist/Nightcap-<version>-win-x64-framework-dependent-setup.exe",
       "type": "process",
       "command": "powershell",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/tools/build-installer.ps1"],
@@ -50,7 +49,7 @@
       "args": [
         "-NoProfile",
         "-Command",
-        "Get-Process Nightcap -ErrorAction SilentlyContinue | Stop-Process -Force; dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Start-Process '${workspaceFolder}/bin/Debug/net10.0-windows/Nightcap.exe'"
+        "dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Start-Process '${workspaceFolder}/bin/Debug/net10.0-windows/Nightcap.exe'"
       ],
       "presentation": { "reveal": "silent", "clear": true },
       "problemMatcher": "$msCompile"
@@ -63,7 +62,7 @@
       "args": [
         "-NoProfile",
         "-Command",
-        "Get-Process Nightcap -ErrorAction SilentlyContinue | Stop-Process -Force; dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Start-Process '${workspaceFolder}/bin/Debug/net10.0-windows/Nightcap.exe' -ArgumentList '--dry-run'"
+        "dotnet build '${workspaceFolder}/Nightcap.csproj' /property:GenerateFullPaths=true /consoleloggerparameters:NoSummary; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Start-Process '${workspaceFolder}/bin/Debug/net10.0-windows/Nightcap.exe' -ArgumentList '--dry-run'"
       ],
       "presentation": { "reveal": "silent", "clear": true },
       "problemMatcher": "$msCompile"

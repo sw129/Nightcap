@@ -3,7 +3,15 @@ namespace Nightcap;
 static class Program
 {
     const string MutexName = @"Local\Nightcap.SingleInstance";
-    const string ShowEventName = @"Local\Nightcap.Show";
+    // Keep the shared mutex for the installer. Signal only an instance of the same mode.
+    internal static string ShowEventName(bool dryRun) =>
+        dryRun ? @"Local\Nightcap.Show.Test" : @"Local\Nightcap.Show.Live";
+
+    internal static bool TryShow(string name)
+    {
+        if (!EventWaitHandle.TryOpenExisting(name, out var signal)) return false;
+        using (signal) return signal.Set();
+    }
 
     /// <summary>
     /// Arguments:
@@ -13,24 +21,24 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        bool Has(string flag) => args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
+        bool dryRun = Has("--dry-run");
+        string showEventName = ShowEventName(dryRun);
         using var mutex = new Mutex(true, MutexName, out bool isFirst);
         if (!isFirst)
         {
-            // Already running: ask the existing instance to show its window.
-            try
+            if (!TryShow(showEventName))
             {
-                using var ev = EventWaitHandle.OpenExisting(ShowEventName);
-                ev.Set();
+                L.Set(Settings.Load().Language ?? L.FromSystem());
+                MessageBox.Show(L.T("ModeConflict"), "Nightcap", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            catch (WaitHandleCannotBeOpenedException) { }
             return;
         }
 
-        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-
-        bool Has(string flag) => args.Any(a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
         ApplicationConfiguration.Initialize();
-        Application.Run(new TrayContext(showEvent, dryRun: Has("--dry-run"), startHidden: Has("--tray")));
+        using var context = new TrayContext(showEvent, dryRun, startHidden: Has("--tray"), Settings.Load());
+        Application.Run(context);
     }
 }

@@ -43,7 +43,7 @@ public static class L
         ["Form.Minutes"] = ("мин", "min"),
         ["Form.AtHint"] = ("Сработает {0}", "Fires {0}"),
         ["Form.Force"] = ("Принудительно закрыть программы", "Force-close running apps"),
-        ["Form.ForceHint"] = ("Не ждать, пока программы сохранят данные", "Don't wait for apps to save their data"),
+        ["Form.ForceHint"] = ("Несохранённые данные могут быть потеряны", "Unsaved work may be lost"),
         ["Form.Start"] = ("Запустить", "Start"),
         ["Form.Reschedule"] = ("Перезапустить", "Reschedule"),
         ["Form.Cancel"] = ("Отменить", "Cancel"),
@@ -84,6 +84,12 @@ public static class L
                             "The scheduled action will be cancelled. Exit?"),
         ["Error.Failed"] = ("Не удалось выполнить: {0}. Возможно, этот режим отключён в системе.",
                             "Failed to perform: {0}. This mode may be disabled on this system."),
+        ["ModeConflict"] = ("Не удалось подключиться к Nightcap в выбранном режиме. Выйдите из запущенной копии через трей и повторите запуск.",
+                            "Cannot connect to Nightcap in this mode. Exit the running copy from the tray and try again."),
+        ["TestMode"] = ("Пробный режим", "Dry run"),
+        ["Forced"] = ("{0} (принудительно)", "{0} (forced)"),
+        ["Warn.Force"] = ("Программы закроются принудительно. Сохраните изменения сейчас.", "Apps will be forced to close. Save changes now."),
+        ["Error.Awake"] = ("Windows не удалось изменить режим сна.", "Windows could not change the sleep prevention setting."),
         ["DryRun"] = ("Пробный режим (--dry-run). Сейчас выполнилось бы: {0}\n\n{1}",
                       "Dry run (--dry-run). Would perform now: {0}\n\n{1}"),
     };
@@ -107,7 +113,13 @@ public static class L
 
     public static string F(string key, params object[] args) => string.Format(T(key), args);
 
-    public static string ActionName(PowerAction action) => T($"Action.{action}");
+    public static string AppName(bool dryRun) => dryRun ? $"Nightcap — {T("TestMode")}" : "Nightcap";
+
+    public static string ActionName(PowerAction action, bool force = false)
+    {
+        var name = T($"Action.{action}");
+        return force ? F("Forced", name) : name;
+    }
 }
 
 public static class Fmt

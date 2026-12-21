@@ -1,14 +1,15 @@
 namespace Nightcap;
 
 /// <summary>Application root: tray icon, menu, and wiring between scheduler and windows.</summary>
-sealed class TrayContext : ApplicationContext
+sealed partial class TrayContext : ApplicationContext
 {
     static readonly int[] QuickMinutes = [15, 30, 60, 120];
     public static readonly TimeSpan PostponeStep = TimeSpan.FromMinutes(15);
 
     readonly bool dryRun;
     readonly Settings settings;
-    readonly Scheduler scheduler = new();
+    readonly Scheduler scheduler = new(TimeProvider.System);
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     readonly NotifyIcon tray;
     readonly Icon idleIcon, activeIcon;
     readonly Control invoker = new();
@@ -18,16 +19,19 @@ sealed class TrayContext : ApplicationContext
     WarningForm? warningForm;
     ToolStripMenuItem? statusItem;
 
-    public TrayContext(EventWaitHandle showEvent, bool dryRun, bool startHidden)
+    internal ContextMenuStrip Menu => tray.ContextMenuStrip!;
+
+    public TrayContext(EventWaitHandle showEvent, bool dryRun, bool startHidden, Settings settings)
     {
         this.dryRun = dryRun;
-        settings = Settings.Load();
+        this.settings = settings;
+        settings.IsTemporary = dryRun;
         L.Set(settings.Language ?? L.FromSystem());
 
         _ = invoker.Handle; // bind to the UI thread for cross-thread calls
         Theme.Init(settings.Theme, Theme.Parse(settings.Accent));
-        KeepAwake.Set(settings.KeepAwake, settings.KeepDisplayOn);
-        Autostart.Refresh();
+        if (!dryRun) KeepAwake.Set(settings.KeepAwake, settings.KeepDisplayOn);
+        timer.Tick += (_, _) => scheduler.Poll();
         ToolStripManager.Renderer = new MenuRenderer();
         (idleIcon, activeIcon) = Icons.CreateTrayIcons();
 
@@ -53,11 +57,11 @@ sealed class TrayContext : ApplicationContext
         if (!startHidden) ShowMain();
     }
 
-    public void Schedule(PowerAction action, DateTime target, bool force)
+    public void Schedule(PowerAction action, ScheduleTime target, bool force)
     {
         scheduler.Start(action, target, force);
-        tray.ShowBalloonTip(3000, "Nightcap",
-            L.F("Balloon.Scheduled", L.ActionName(action), Fmt.When(target)), ToolTipIcon.Info);
+        tray.ShowBalloonTip(3000, L.AppName(dryRun),
+            L.F("Balloon.Scheduled", L.ActionName(action, scheduler.Force), Fmt.When(scheduler.Target!.Value)), ToolTipIcon.Info);
     }
 
     void ShowMain() => ShowMain(page: -1);
@@ -73,70 +77,20 @@ sealed class TrayContext : ApplicationContext
         mainForm.Activate();
     }
 
-    void BuildMenu()
-    {
-        var menu = tray.ContextMenuStrip!;
-        var old = menu.Items.Cast<ToolStripItem>().ToList();
-        menu.Items.Clear();
-        old.ForEach(i => i.Dispose());
-
-        bool active = scheduler.IsActive;
-        statusItem = new ToolStripMenuItem { Enabled = false };
-
-        var schedule = new ToolStripMenuItem(L.T("Menu.Schedule"), null, (_, _) => ShowMain())
-        {
-            Font = new Font(menu.Font, FontStyle.Bold),
-        };
-
-        var quick = new ToolStripMenuItem(L.F("Menu.Quick", L.ActionName(settings.Action)));
-        foreach (var m in QuickMinutes)
-            quick.DropDownItems.Add(Fmt.Duration(m), null,
-                (_, _) => Schedule(settings.Action, DateTime.Now.AddMinutes(m), settings.Force));
-
-        var postpone = new ToolStripMenuItem(L.T("Form.Postpone"), null, (_, _) => scheduler.Postpone(PostponeStep))
-        {
-            Enabled = active,
-        };
-        var cancel = new ToolStripMenuItem(L.T("Menu.Cancel"), null, (_, _) => scheduler.Cancel())
-        {
-            Enabled = active,
-        };
-
-        var awake = new ToolStripMenuItem(L.T("Menu.KeepAwake"), null,
-            (_, _) => KeepAwake.Set(!KeepAwake.Enabled, KeepAwake.Display)) { Checked = KeepAwake.Enabled };
-        var settingsItem = new ToolStripMenuItem(L.T("Menu.Settings"), null, (_, _) => ShowMain(page: 1));
-
-        var lang = new ToolStripMenuItem(L.T("Menu.Language"));
-        lang.DropDownItems.Add(new ToolStripMenuItem("Русский", null, (_, _) => L.Set(Lang.Ru)) { Checked = L.Current == Lang.Ru });
-        lang.DropDownItems.Add(new ToolStripMenuItem("English", null, (_, _) => L.Set(Lang.En)) { Checked = L.Current == Lang.En });
-
-        var exit = new ToolStripMenuItem(L.T("Menu.Exit"), null, (_, _) => Exit());
-
-        menu.Items.AddRange([
-            statusItem, new ToolStripSeparator(),
-            schedule, quick, postpone, cancel, new ToolStripSeparator(),
-            awake, new ToolStripSeparator(),
-            settingsItem, lang, new ToolStripSeparator(),
-            exit,
-        ]);
-        MenuRenderer.Style(menu);
-        UpdateStatus();
-    }
-
     void UpdateStatus()
     {
         if (scheduler.Target is { } t)
         {
-            string name = L.ActionName(scheduler.PendingAction);
+            string name = L.ActionName(scheduler.PendingAction, scheduler.Force);
             string left = Fmt.Remaining(scheduler.Remaining);
             if (statusItem is not null)
                 statusItem.Text = L.F("Status.Active", name, t.ToString("HH:mm"), left);
-            SetTip("Nightcap: " + L.F("Tip.Active", name, left));
+            SetTip(L.AppName(dryRun) + ": " + L.F("Tip.Active", name, left));
         }
         else
         {
             if (statusItem is not null) statusItem.Text = L.T("Status.Idle");
-            SetTip("Nightcap");
+            SetTip(L.AppName(dryRun));
         }
     }
 
@@ -163,6 +117,7 @@ sealed class TrayContext : ApplicationContext
 
     void OnStateChanged()
     {
+        timer.Enabled = scheduler.IsActive;
         tray.Icon = scheduler.IsActive ? activeIcon : idleIcon;
         UpdateStatus();
     }
@@ -171,7 +126,7 @@ sealed class TrayContext : ApplicationContext
     {
         if (warningForm is null || warningForm.IsDisposed)
         {
-            warningForm = new WarningForm(scheduler);
+            warningForm = new WarningForm(scheduler, dryRun);
             warningForm.FormClosed += (_, _) => warningForm = null;
             warningForm.Show();
         }
@@ -228,7 +183,7 @@ sealed class TrayContext : ApplicationContext
             Theme.Changed -= OnThemeChanged;
             KeepAwake.Changed -= OnKeepAwakeChanged;
             showWait.Unregister(null);
-            scheduler.Dispose();
+            timer.Dispose();
             tray.Dispose();
             idleIcon.Dispose();
             activeIcon.Dispose();
